@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useServices, formatNaira } from '../catalog';
 import { Chip } from '../components';
 import { supabase, supabaseConfigured } from '../lib/supabase';
+import { BookingTransferForm } from '../transfer/TransferPanels';
 
 const BOOKING_ERRORS = {
   sign_in_required: 'Please sign in from the Account page first, then send your booking request.',
@@ -18,6 +19,7 @@ export default function Services() {
   const { services, loading, error } = useServices();
   const [form, setForm] = useState({ name: '', whatsapp: '', serviceId: '', message: '', scheduledAt: '' });
   const [done, setDone] = useState(false);
+  const [bookingId, setBookingId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState('');
   const set = (key) => (event) => setForm((previous) => ({ ...previous, [key]: event.target.value }));
@@ -42,6 +44,7 @@ export default function Services() {
       });
       if (rpcError) throw rpcError;
       if (!data || data.ok !== true) throw new Error(BOOKING_ERRORS[data?.error] || 'Could not send booking request.');
+      setBookingId(data.booking_id || null);
       setDone(true);
       setForm({ name: '', whatsapp: '', serviceId: '', message: '', scheduledAt: '' });
     } catch (err) {
@@ -71,7 +74,7 @@ export default function Services() {
               <h2>{service.name}</h2>
               {service.description && <p className="muted">{service.description}</p>}
               <div className="service-card-meta"><strong>{service.price == null ? 'Price on request' : `From ${formatNaira(service.price)}`}</strong>{service.duration_minutes && <span>{service.duration_minutes} min</span>}</div>
-              <a className="service-book-link" href="#book" onClick={() => { setForm((previous) => ({ ...previous, serviceId: service.id })); setDone(false); }}>Request this service <span aria-hidden="true">→</span></a>
+              <a className="service-book-link" href="#book" onClick={() => { setForm((previous) => ({ ...previous, serviceId: service.id })); setDone(false); setBookingId(null); }}>Request this service <span aria-hidden="true">→</span></a>
             </article>
           ))}
         </div>
@@ -79,8 +82,14 @@ export default function Services() {
       </div>}
 
       <section id="book" className="booking-section">
-        <div className="booking-copy"><p className="eyebrow">MAKE A REQUEST</p><h2>Request a booking</h2><p className="muted">Choose a service and preferred time. No payment is taken when you send the request; the team confirms availability.</p></div>
+        <div className="booking-copy"><p className="eyebrow">MAKE A REQUEST</p><h2>Request a booking</h2><p className="muted">Choose a service and preferred time. Our team confirms the time first. Once it is confirmed, you pay by bank transfer and submit your details here.</p></div>
         {done && <div className="notice booking-success" role="status"><strong>Request received.</strong><br />Raw.hairs will confirm the appointment with you.</div>}
+        {done && bookingId && (
+          <div className="booking-payment" style={{ margin: '12px 0' }}>
+            <p className="muted small">Once you have paid, submit your transfer details here so we can match them to your booking.</p>
+            <BookingTransferForm bookingId={bookingId} />
+          </div>
+        )}
         <form onSubmit={submit} className="booking-form">
           <div className="field"><label htmlFor="b-n">Your name</label><input id="b-n" required maxLength={120} value={form.name} onChange={set('name')} autoComplete="name" /></div>
           <div className="field"><label htmlFor="b-w">WhatsApp number</label><input id="b-w" required inputMode="tel" maxLength={30} value={form.whatsapp} onChange={set('whatsapp')} autoComplete="tel" /></div>

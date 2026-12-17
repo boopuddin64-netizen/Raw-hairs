@@ -119,7 +119,7 @@ export default function Cart() {
               >
                 Checkout
               </button>
-              <span className="muted small" style={{ textAlign: 'center' }}>Pay online with Paystack or by bank transfer. Your bag is saved in this browser.</span>
+              <span className="muted small" style={{ textAlign: 'center' }}>Pay by bank transfer and submit your details; we verify every payment. Your bag is saved in this browser.</span>
             </>
           )}
 

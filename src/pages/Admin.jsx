@@ -8,6 +8,9 @@ import { useStoreConfig } from '../hooks/useStoreConfig';
 import { useTheme } from '../theme/ThemeContext';
 import ProductsManager from './admin/ProductsManager';
 import PaymentsManager from './admin/PaymentsManager';
+import BookingsManager from './admin/BookingsManager';
+import BankDetailsForm from './admin/BankDetailsForm';
+import ReceiptView from './admin/ReceiptView';
 import ServicesManager from './admin/ServicesManager';
 
 const NAV = [
@@ -70,8 +73,20 @@ export default function Admin() {
   const [reviewForm, setReviewForm] = useState({ customer_name: '', rating: 5, comment: '', product_id: '' });
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
+  const [receipt, setReceipt] = useState(null);
 
   const analytics = useMemo(() => buildAnalytics({ orders, bookings, products, services, international, riderJobs }), [orders, bookings, products, services, international, riderJobs]);
+
+  // Builds the receipt context (who paid, for what) from the loaded records.
+  function buildReceipt(payment) {
+    if (payment.booking_id) {
+      const b = bookings.find((x) => x.id === payment.booking_id);
+      const s = b && services.find((x) => x.id === b.service_id);
+      return { payment, kind: 'Booking', customer: b?.customer_name || '', phone: b?.customer_phone || '', description: s?.name || 'Service booking', scheduled: b?.scheduled_at || null, reference: payment.booking_id };
+    }
+    const o = orders.find((x) => x.id === payment.order_id);
+    return { payment, kind: 'Order', customer: o?.customer_name || o?.guest_email || '', phone: o?.customer_phone || '', description: `Order ${String(payment.order_id || '').slice(0, 8)}`, scheduled: null, reference: payment.order_id };
+  }
 
   const goalProgress = useMemo(() => {
     const g = config.goals;
@@ -187,6 +202,8 @@ export default function Admin() {
         ))}
       </nav>
 
+      {receipt && <ReceiptView receipt={receipt} storeName={config.settings.store_name} onClose={() => setReceipt(null)} />}
+
       {tab === 'Overview' && (
         <>
           <div className="dash-kpis">
@@ -298,7 +315,7 @@ export default function Admin() {
 
       {tab === 'Payments' && (unavailable.payments
         ? <div className="dash-panel"><h2>Payments unavailable</h2><p className="muted">Payment records could not be read from the store database. Review the dashboard warning and refresh before verifying or changing a payment.</p></div>
-        : <PaymentsManager payments={payments} refresh={refresh} />)}
+        : <PaymentsManager payments={payments} refresh={refresh} onReceipt={(p) => setReceipt(buildReceipt(p))} />)}
 
       {tab === 'Products' && <div className="dash-workspace">{unavailable.products
         ? <div className="dash-panel"><h2>Products unavailable</h2><p className="muted">Product records could not be read from the store database. Editing is paused so missing data is not mistaken for an empty catalogue.</p></div>
@@ -336,24 +353,15 @@ export default function Admin() {
             </div>
           )}
           {tab === 'Bookings' && (
-            <div className="table-wrap">
-              <table className="dash-table">
-                <thead><tr><th>Customer</th><th>Service</th><th>Status</th><th>Date</th></tr></thead>
-                <tbody>
-                  {bookings.map((b) => (
-                    <tr key={b.id}>
-                      <td>{b.customer_name || b.customer_phone || b.customer_id || b.id}</td>
-                      <td>{b.service_name || b.service_id || '—'}</td>
-                      <td>
-                        <StatusSelect value={b.status || 'pending'} options={BOOKING_STATUSES} label="Booking status" disabled={Boolean(unavailable.bookings)} onSave={(v) => saveStatus('bookings', b.id, v)} />
-                      </td>
-                      <td>{dateTime(b.scheduled_at || b.created_at)}</td>
-                    </tr>
-                  ))}
-                  {!bookings.length && <tr><td colSpan={4} className="muted">{unavailable.bookings ? 'Bookings are unavailable; see the dashboard warning.' : 'No bookings'}</td></tr>}
-                </tbody>
-              </table>
-            </div>
+            <BookingsManager
+              bookings={bookings}
+              services={services}
+              payments={payments}
+              unavailable={Boolean(unavailable.bookings)}
+              saveStatus={saveStatus}
+              refresh={refresh}
+              onReceipt={(p) => setReceipt(buildReceipt(p))}
+            />
           )}
           {tab === 'International' && (
             <div className="table-wrap">
@@ -484,6 +492,7 @@ export default function Admin() {
             <label>Weekly revenue target (₦)<input type="number" value={config.goals.weekly_revenue ?? 1000000} onChange={(e) => setConfig({ ...config, goals: { ...config.goals, weekly_revenue: Number(e.target.value) || 0 } })} /></label>
             <label>Monthly orders target<input type="number" value={config.goals.monthly_orders ?? 80} onChange={(e) => setConfig({ ...config, goals: { ...config.goals, monthly_orders: Number(e.target.value) || 0 } })} /></label>
           </div>
+          <BankDetailsForm />
           <button className="btn" type="button" onClick={() => save()} disabled={saving}>{saving ? 'Saving…' : 'Save settings'}</button>
           {message && <p className="muted">{message}</p>}
           <p className="muted" style={{ marginTop: 12 }}>

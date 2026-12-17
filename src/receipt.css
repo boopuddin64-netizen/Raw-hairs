@@ -1,0 +1,36 @@
+/* Printable receipt. The overlay is for on-screen preview; print shows only the card. */
+.receipt-overlay {
+  position: fixed; inset: 0; z-index: 1000;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex; align-items: flex-start; justify-content: center;
+  overflow: auto; padding: 24px 12px;
+}
+.receipt-card {
+  background: #fff; color: #111; width: min(440px, 100%);
+  padding: 28px 24px; border-radius: 6px;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px; line-height: 1.5;
+}
+.receipt-head { text-align: center; border-bottom: 1px solid #ddd; padding-bottom: 12px; margin-bottom: 16px; }
+.receipt-head h2 { margin: 0; font-size: 22px; letter-spacing: 0.08em; color: #111; }
+.receipt-head p { margin: 4px 0 0; color: #555; text-transform: uppercase; font-size: 12px; letter-spacing: 0.12em; }
+.receipt-grid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+.receipt-grid dt { color: #555; }
+.receipt-grid dd { margin: 0; word-break: break-word; }
+.receipt-total {
+  display: flex; justify-content: space-between; align-items: baseline;
+  border-top: 1px solid #ddd; border-bottom: 1px solid #ddd;
+  margin: 18px 0 12px; padding: 12px 0; font-size: 16px;
+}
+.receipt-total strong { font-size: 20px; }
+.receipt-note { font-size: 13px; color: #333; }
+.receipt-foot { text-align: center; color: #555; font-size: 12px; margin-top: 16px; }
+.receipt-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+
+@media print {
+  body * { visibility: hidden !important; }
+  .receipt-card, .receipt-card * { visibility: visible !important; }
+  .receipt-overlay { position: absolute; inset: 0; background: none; padding: 0; display: block; overflow: visible; }
+  .receipt-card { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none; border-radius: 0; }
+  .receipt-actions { display: none !important; }
+}

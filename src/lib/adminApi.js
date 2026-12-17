@@ -37,6 +37,11 @@ export const adminApi = {
     body: { payment_id: paymentId, confirmed, note: note || null },
   }),
 
+  /** Owner records a bank transfer received for a booking (amount in naira). */
+  recordBookingPayment: (payload) => call('record-booking-payment', { method: 'POST', body: payload }),
+  /** Owner saves the bank account customers pay into. */
+  saveBankDetails: (details) => call('save-bank-details', { method: 'POST', body: details }),
+
   /** Server issues a one-time signed upload token; the file then goes straight to Storage. */
   async uploadProductImage(file) {
     const { path, token } = await call('upload-url', { method: 'POST', body: { contentType: file.type, size: file.size } });

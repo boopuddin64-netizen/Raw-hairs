@@ -30,7 +30,7 @@ function receiptDetails(payment) {
   return raw;
 }
 
-export default function PaymentsManager({ payments, refresh }) {
+export default function PaymentsManager({ payments, refresh, onReceipt }) {
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState({});
   const [msg, setMsg] = useState('');
@@ -61,7 +61,7 @@ export default function PaymentsManager({ payments, refresh }) {
     try {
       const result = await adminApi.confirmTransfer(paymentId, confirmed, ownerNote || null);
       setMsg(confirmed
-        ? `Payment confirmed — order ${String(result.order_id || '').slice(0, 8)} is now pending admin approval.`
+        ? (result.booking_id ? 'Payment confirmed — booking confirmed.' : `Payment confirmed — order ${String(result.order_id || '').slice(0, 8)} is now pending admin approval.`)
         : `Payment rejected${ownerNote ? ` (${ownerNote})` : ''}.`);
       refresh();
     } catch (e) {
@@ -89,7 +89,7 @@ export default function PaymentsManager({ payments, refresh }) {
         return (
           <article key={p.id} className="dash-panel" style={{ padding: 16 }}>
             <div className="row-top">
-              <h3 style={{ fontSize: 16 }}>Order {String(p.order_id || '').slice(0, 8)}</h3>
+              <h3 style={{ fontSize: 16 }}>{p.booking_id ? 'Booking' : 'Order'} {String(p.order_id || p.booking_id || '').slice(0, 8)}</h3>
               <span className="chip chip-info">{KOBO(p.amount_kobo)}</span>
             </div>
             <ul className="muted small" style={{ listStyle: 'none', padding: 0, margin: '10px 0', display: 'grid', gap: 4 }}>
@@ -139,14 +139,15 @@ export default function PaymentsManager({ payments, refresh }) {
           </div>
           <div className="table-wrap">
             <table className="dash-table">
-              <thead><tr><th>Order</th><th>Method</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+              <thead><tr><th>For</th><th>Method</th><th>Amount</th><th>Status</th><th>Receipt</th><th>Date</th></tr></thead>
               <tbody>
                 {history.map((p) => (
                   <tr key={p.id}>
-                    <td>{String(p.order_id || '').slice(0, 8)}</td>
+                    <td>{p.booking_id ? 'Booking' : 'Order'} {String(p.order_id || p.booking_id || '').slice(0, 8)}</td>
                     <td>{String(p.payment_method || '').replaceAll('_', ' ')}</td>
                     <td>{KOBO(p.amount_kobo || p.amount)}</td>
                     <td>{String(p.status || '').replaceAll('_', ' ')}</td>
+                    <td>{p.receipt_number ? (p.status === 'successful' ? <button type="button" className="btn btn-ghost" onClick={() => onReceipt && onReceipt(p)}>{p.receipt_number}</button> : p.receipt_number) : '—'}</td>
                     <td>{p.created_at ? new Date(p.created_at).toLocaleString('en-NG') : '—'}</td>
                   </tr>
                 ))}

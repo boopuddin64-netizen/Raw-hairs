@@ -31,7 +31,7 @@ const MUTABLE_FIELDS = {
     update: ['name', 'description', 'price', 'duration_minutes', 'is_active'],
   },
   orders: { update: ['status'] },
-  bookings: { update: ['status'] },
+  bookings: { update: ['status', 'charge'] },
   international_requests: { update: ['status'] },
   reviews: { insert: ['customer_name', 'rating', 'comment', 'product_id'] },
   store_settings: { upsert: ['id', 'settings', 'rules', 'goals', 'updated_at'] },
@@ -137,7 +137,8 @@ export function validateMutation(table, op, row) {
     if ('is_active' in row && typeof row.is_active !== 'boolean') return 'Service visibility is invalid.';
   }
   if (table === 'orders' && (!['processing', 'dispatched', 'cancelled'].includes(row.status))) return 'Order status must follow the payment and delivery workflow.';
-  if (table === 'bookings' && !['pending', 'confirmed', 'completed', 'cancelled'].includes(row.status)) return 'Booking status is invalid.';
+  if (table === 'bookings' && 'status' in row && !['pending', 'confirmed', 'completed', 'cancelled'].includes(row.status)) return 'Booking status is invalid.';
+  if (table === 'bookings' && 'charge' in row && toKobo(row.charge) == null) return 'Booking amount must be a valid naira amount.';
   if (table === 'international_requests' && !['pending', 'quoted', 'approved', 'declined', 'converted'].includes(row.status)) return 'Request status is invalid.';
   if (table === 'reviews') {
     if (op === 'insert' && (!Number.isInteger(Number(row.rating)) || Number(row.rating) < 1 || Number(row.rating) > 5)) return 'Rating must be from 1 to 5.';
@@ -379,6 +380,10 @@ async function mutate(req, res) {
     if (kobo == null) return json(res, 400, { error: 'Product price is invalid.' });
     row.price_kobo = kobo;
     delete row.price;
+  }
+  if (table === 'bookings' && row && 'charge' in row) {
+    row.charge_kobo = toKobo(row.charge);
+    delete row.charge;
   }
   const db = needDb(res);
   if (!db) return;
@@ -671,6 +676,68 @@ async function confirmTransfer(req, res) {
 // it here so the owner can share it with the customer.
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Booking payments (bank transfer only). The owner records a transfer they
+// have checked in the bank account; the RPC marks it successful, confirms the
+// booking and issues a receipt number.
+// ---------------------------------------------------------------------------
+const BOOKING_PAYMENT_ERRORS = {
+  forbidden: 'Only the owner can record payments.',
+  booking_not_found: 'That booking could not be found.',
+  booking_cancelled: 'This booking is cancelled, so no payment can be recorded.',
+  invalid_amount: 'Enter the amount received in naira.',
+  missing_details: 'Sender name, bank and transfer reference are required.',
+};
+
+async function recordBookingPayment(req, res) {
+  const body = readBody(req);
+  const bookingId = typeof body.booking_id === 'string' ? body.booking_id : '';
+  if (!UUID.test(bookingId)) return json(res, 400, { error: 'A valid booking id is required.' });
+  const kobo = toKobo(body.amount);
+  if (kobo == null || kobo <= 0) return json(res, 400, { error: 'Enter the amount received in naira.' });
+  const fields = ['sender_name', 'bank', 'transfer_reference'].map((k) => (typeof body[k] === 'string' ? body[k].trim() : ''));
+  if (fields.some((v) => !v || v.length > 120)) {
+    return json(res, 400, { error: 'Sender name, bank and transfer reference are required (120 characters at most).' });
+  }
+  const note = typeof body.note === 'string' ? body.note.trim().slice(0, 300) : '';
+  const db = needDb(res);
+  if (!db) return;
+  const { data, error } = await db.rpc('admin_record_booking_payment', {
+    p_booking_id: bookingId,
+    p_amount_kobo: kobo,
+    p_sender_name: fields[0],
+    p_bank: fields[1],
+    p_transfer_reference: fields[2],
+    p_note: note || null,
+  });
+  if (error) return json(res, 500, { error: 'The payment could not be recorded.' });
+  if (!data || data.ok !== true) return json(res, 400, { error: BOOKING_PAYMENT_ERRORS[data?.error] || 'The payment could not be recorded.' });
+  return json(res, 200, { ok: true, payment_id: data.payment_id, receipt_number: data.receipt_number });
+}
+
+// Bank details shown to customers at checkout and on booking. Stored on the
+// store_settings row; merged so other settings are preserved.
+const BANK_FIELDS = { bank_name: 120, account_name: 120, account_number: 10 };
+
+async function saveBankDetails(req, res) {
+  const body = readBody(req);
+  const next = {};
+  for (const [key, max] of Object.entries(BANK_FIELDS)) {
+    const value = typeof body[key] === 'string' ? body[key].trim() : '';
+    if (value.length > max) return json(res, 400, { error: `${key.replaceAll('_', ' ')} is too long.` });
+    if (key === 'account_number' && value && !/^\d{10}$/.test(value)) return json(res, 400, { error: 'Account number must be 10 digits.' });
+    next[key] = value;
+  }
+  const db = needDb(res);
+  if (!db) return;
+  const { data: row, error: readError } = await db.from('store_settings').select('settings').eq('id', 'default').maybeSingle();
+  if (readError) return json(res, 503, { error: 'Settings could not be read. Try again.' });
+  const settings = { ...(row?.settings || {}), ...next };
+  const { error } = await db.from('store_settings').upsert({ id: 'default', settings, updated_at: new Date().toISOString() });
+  if (error) return json(res, 500, { error: 'Bank details could not be saved.' });
+  return json(res, 200, { ok: true });
+}
+
 const ROUTES = {
   login: { method: 'POST', public: true, run: login },
   logout: { method: 'POST', public: true, run: logout },
@@ -687,6 +754,8 @@ const ROUTES = {
   'pay-init': { method: 'POST', public: true, run: payInit },
   'pay-verify': { method: 'POST', public: true, run: payVerify },
   'confirm-transfer': { method: 'POST', run: confirmTransfer },
+  'record-booking-payment': { method: 'POST', run: recordBookingPayment },
+  'save-bank-details': { method: 'POST', run: saveBankDetails },
 };
 
 export default async function handler(req, res) {

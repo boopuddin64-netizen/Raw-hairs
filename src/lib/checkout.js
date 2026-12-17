@@ -15,6 +15,14 @@ import { supabase, supabaseConfigured } from './supabase';
 
 export const RESERVATION_MINUTES = 15;
 
+/**
+ * Payment policy for the demo. Bank transfer is the only route the customer
+ * sees. The Paystack code stays in place and can be switched back on later by
+ * setting PAYSTACK_ENABLED to true; nothing else needs to change.
+ */
+export const PAYSTACK_ENABLED = false;
+export const DEFAULT_PAYMENT_METHOD = 'bank_transfer';
+
 /** Human error messages for the RPC error codes. */
 export function checkoutErrorMessage(error) {
   const map = {
@@ -34,6 +42,10 @@ export function checkoutErrorMessage(error) {
     invalid_payment_method: 'Please choose a payment method.',
     payment_not_found: 'Payment reference not found. Please contact support.',
     payment_previously_failed: 'This payment was declined. Please start a new payment.',
+    not_your_booking: 'This booking does not belong to your account.',
+    booking_cancelled: 'This booking has been cancelled.',
+    amount_not_set: 'We are confirming the amount for your appointment. We will let you know when you can pay.',
+    already_submitted: 'A transfer for this booking has already been submitted.',
   };
   return map[error] || 'Something went wrong. Please try again.';
 }
@@ -178,3 +190,30 @@ export function formatKobo(kobo) {
 }
 
 export { supabase };
+
+
+/** Bank account details the owner has set. Empty fields mean "not set yet". */
+export async function fetchBankDetails() {
+  if (!supabaseConfigured || !supabase) return {};
+  const { data, error } = await supabase.rpc('public_bank_details');
+  if (error || !data) return {};
+  return data;
+}
+
+/** Customer submits a bank transfer for a booking they have made. */
+export async function submitBookingTransfer(bookingId, form) {
+  requireSupabase();
+  const { data, error } = await supabase.rpc('submit_booking_transfer', {
+    p_booking_id: bookingId,
+    p_sender_name: form.senderName,
+    p_bank: form.bank,
+    p_transfer_reference: form.transferReference,
+  });
+  if (error) throw error;
+  if (!data || data.ok !== true) {
+    const e = new Error(checkoutErrorMessage(data && data.error));
+    if (data) e.code = data.error;
+    throw e;
+  }
+  return data;
+}

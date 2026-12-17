@@ -5,7 +5,9 @@ import {
   reserveCartItems, createOrder, registerPaymentIntent, submitBankTransferReceipt,
   initializePaystackTransaction, verifyPaystackTransaction,
   secondsRemaining, formatKobo, checkoutErrorMessage, RESERVATION_MINUTES,
+  PAYSTACK_ENABLED, DEFAULT_PAYMENT_METHOD,
 } from '../lib/checkout';
+import { BankDetails } from '../transfer/TransferPanels';
 
 const STEPS = { DETAILS: 'details', PAY: 'pay', BANK: 'bank', DONE: 'done' };
 
@@ -42,7 +44,7 @@ export default function Checkout() {
   const [bankForm, setBankForm] = useState({ senderName: '', bank: '', transferReference: '' });
   const [form, setForm] = useState({
     name: '', phone: '', email: '', state: '', city: '',
-    address: '', instructions: '', paymentMethod: 'paystack',
+    address: '', instructions: '', paymentMethod: DEFAULT_PAYMENT_METHOD,
   });
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
@@ -201,7 +203,9 @@ export default function Checkout() {
 
             <h2 style={{ fontSize: 18, fontWeight: 500, marginTop: 8 }}>Payment method</h2>
             <div className="seg" role="group" aria-label="Payment method">
-              <button type="button" aria-pressed={form.paymentMethod === 'paystack'} onClick={() => setForm({ ...form, paymentMethod: 'paystack' })}>Pay online (Paystack)</button>
+              {PAYSTACK_ENABLED && (
+                <button type="button" aria-pressed={form.paymentMethod === 'paystack'} onClick={() => setForm({ ...form, paymentMethod: 'paystack' })}>Pay online (Paystack)</button>
+              )}
               <button type="button" aria-pressed={form.paymentMethod === 'bank_transfer'} onClick={() => setForm({ ...form, paymentMethod: 'bank_transfer' })}>Bank transfer</button>
             </div>
             <p className="muted small">
@@ -238,7 +242,8 @@ export default function Checkout() {
           <div className="notice" role="status">
             <p><strong>Order placed.</strong> Order id: <code>{order.order_id}</code></p>
             <p className="muted small">Amount to transfer: {formatKobo(order.total_kobo)}</p>
-            <p className="muted small">Bank details were sent to your email. Submit your transfer reference below so we can verify it.</p>
+            <BankDetails reference={order.order_id ? `ORDER-${String(order.order_id).slice(0, 8).toUpperCase()}` : null} />
+            <p className="muted small">Submit your transfer details below so we can verify it.</p>
             <p className="muted small">Save your order id — you can track the order any time from the Account page with it.</p>
           </div>
           <form className="stack" onSubmit={submitBankReceipt} style={{ gap: 12 }}>
