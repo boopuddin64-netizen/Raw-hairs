@@ -397,3 +397,18 @@ begin
     return jsonb_build_object('ok', true, 'result', 'rejected', 'order_id', v_order.id);
   end if;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- 8) Backfill receipt numbers for payments already marked successful.
+-- ---------------------------------------------------------------------------
+do $$
+declare r record;
+begin
+  for r in
+    select id from public.payments
+     where status = 'successful' and receipt_number is null
+     order by created_at
+  loop
+    perform public.assign_receipt_number(r.id);
+  end loop;
+end $$;
