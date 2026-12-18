@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Chip } from '../components';
+import { BookingTransferForm } from '../transfer/TransferPanels';
 import { supabase, supabaseConfigured } from '../lib/supabase';
 import { userFacingError } from '../lib/userFacingError';
 
@@ -23,6 +24,7 @@ export default function Account() {
   const [user, setUser] = useState(null);
   const [orders, setOrders] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [bookingPayments, setBookingPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -47,15 +49,18 @@ export default function Account() {
     const current = data?.session?.user ?? null;
     setUser(current);
     if (current) {
-      const [ordersRes, bookingsRes] = await Promise.all([
+      const [ordersRes, bookingsRes, paymentsRes] = await Promise.all([
         supabase.from('orders').select('id,status,total,total_kobo,created_at').order('created_at', { ascending: false }).limit(20),
-        supabase.from('bookings').select('id,status,customer_name,scheduled_at,notes,created_at').order('created_at', { ascending: false }).limit(20),
+        supabase.from('bookings').select('id,status,customer_name,scheduled_at,notes,created_at,charge_kobo,services(name)').order('created_at', { ascending: false }).limit(20),
+        supabase.from('payments').select('booking_id,status,amount_kobo,receipt_number,receipt_issued_at').not('booking_id', 'is', null),
       ]);
       setOrders(ordersRes.data || []);
       setBookings(bookingsRes.data || []);
+      setBookingPayments(paymentsRes.data || []);
     } else {
       setOrders([]);
       setBookings([]);
+      setBookingPayments([]);
     }
     setLoading(false);
   };
@@ -208,18 +213,42 @@ export default function Account() {
         <h2 style={{ fontSize: 28, margin: '28px 0 12px' }}>Your bookings</h2>
         {bookings.length === 0 && <p className="muted small">No bookings yet.</p>}
         <div className="stack">
-          {bookings.map((b) => (
-            <article key={b.id} className="row-card" style={{ flexDirection: 'column', gap: 6 }}>
-              <div className="row-top">
-                <h3>{b.customer_name}</h3>
-                <Chip tone="info">{b.status}</Chip>
-              </div>
-              <span className="muted small">
-                {b.scheduled_at ? new Date(b.scheduled_at).toLocaleString('en-NG') : 'Not scheduled'}
-              </span>
-              {b.notes && <p className="muted small">{b.notes}</p>}
-            </article>
-          ))}
+          {bookings.map((b) => {
+            const mine = bookingPayments.filter((p) => p.booking_id === b.id);
+            const paid = mine.find((p) => p.status === 'successful');
+            const pending = mine.find((p) => p.status === 'awaiting_verification');
+            const charge = Number(b.charge_kobo) || 0;
+            const money = (k) => '₦' + (Number(k) / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 });
+            return (
+              <article key={b.id} className="row-card" style={{ flexDirection: 'column', gap: 6 }}>
+                <div className="row-top">
+                  <h3>{b.services?.name || b.customer_name}</h3>
+                  <Chip tone="info">{b.status}</Chip>
+                </div>
+                <span className="muted small">
+                  {b.scheduled_at ? new Date(b.scheduled_at).toLocaleString('en-NG') : 'Not scheduled'}
+                </span>
+                {b.notes && <p className="muted small">{b.notes}</p>}
+                {charge > 0 && <p className="small">Amount: <strong>{money(charge)}</strong></p>}
+                {paid && (
+                  <p className="small" role="status">
+                    Payment received{paid.receipt_number ? ` · Receipt ${paid.receipt_number}` : ''}.
+                  </p>
+                )}
+                {!paid && pending && (
+                  <p className="muted small" role="status">Transfer received. We are confirming it.</p>
+                )}
+                {!paid && !pending && charge > 0 && b.status !== 'cancelled' && (
+                  <details>
+                    <summary className="small" style={{ cursor: 'pointer' }}>Pay by bank transfer</summary>
+                    <div style={{ marginTop: 12 }}>
+                      <BookingTransferForm bookingId={b.id} amountKobo={charge} onDone={refreshSession} />
+                    </div>
+                  </details>
+                )}
+              </article>
+            );
+          })}
         </div>
       </div>
     );

@@ -495,9 +495,6 @@ export default function Admin() {
           <BankDetailsForm />
           <button className="btn" type="button" onClick={() => save()} disabled={saving}>{saving ? 'Saving…' : 'Save settings'}</button>
           {message && <p className="muted">{message}</p>}
-          <p className="muted" style={{ marginTop: 12 }}>
-            Cloud saving is temporarily unavailable. Please try again later or contact support.
-          </p>
         </div>
       )}
     </div>

@@ -28,7 +28,6 @@ export default function Home() {
             <Link to="/services" className="btn btn-outline btn-lg">Explore services</Link>
           </div>
         </div>
-        <span className="hero-note">PRODUCT-FIRST PHOTOGRAPHY · NIGERIA</span>
       </section>
 
       <div className="wrap">

@@ -24,15 +24,11 @@ export function useSupport() {
       const fallback = { ...DEFAULTS, instagram: INSTAGRAM_URL, loaded: false };
       if (!supabase) { if (active) setSupport(fallback); return; }
       try {
-        const { data } = await supabase
-          .from('store_settings')
-          .select('settings')
-          .eq('id', 'default')
-          .maybeSingle();
-        const s = data?.settings || {};
+        const { data } = await supabase.rpc('public_store_contact');
+        const s = data || {};
         if (active) setSupport({
-          support_phone: s.support_phone || s.whatsapp || '',
-          support_whatsapp: s.support_whatsapp || s.whatsapp || '',
+          support_phone: s.support_phone || '',
+          support_whatsapp: s.support_whatsapp || '',
           support_email: s.support_email || '',
           instagram: INSTAGRAM_URL,
           loaded: true,
